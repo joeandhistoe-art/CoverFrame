@@ -59,6 +59,7 @@ class MainActivity : ComponentActivity() {
         }
         button("Start") { start() }
         button("Stop") {
+            prefs.edit().putBoolean("enabled", false).apply()
             stopService(Intent(this, CoverService::class.java))
             message.text = "Stopped."
         }
@@ -90,6 +91,7 @@ class MainActivity : ComponentActivity() {
                 Shizuku.requestPermission(1)
             }
             else -> {
+                prefs.edit().putBoolean("enabled", true).apply()
                 startForegroundService(Intent(this, CoverService::class.java))
                 message.text = "Started. You can leave the app now."
             }

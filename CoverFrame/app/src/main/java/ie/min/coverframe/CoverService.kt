@@ -25,6 +25,7 @@ import android.view.Display
 import android.view.View
 import android.view.WindowManager
 import java.util.concurrent.Executors
+import rikka.shizuku.Shizuku
 
 class CoverService : Service(), SensorEventListener, DisplayManager.DisplayListener {
 
@@ -47,6 +48,12 @@ class CoverService : Service(), SensorEventListener, DisplayManager.DisplayListe
         }
     }
 
+    // Shizuku can come up well after the phone has booted.
+    private val shizukuReady = Shizuku.OnBinderReceivedListener {
+        wanted = false
+        update()
+    }
+
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onCreate() {
@@ -61,6 +68,7 @@ class CoverService : Service(), SensorEventListener, DisplayManager.DisplayListe
             addAction(Intent.ACTION_SCREEN_ON)
         })
         displays.registerDisplayListener(this, main)
+        Shizuku.addBinderReceivedListenerSticky(shizukuReady, main)
         sensors.getDefaultSensor(Sensor.TYPE_HINGE_ANGLE)?.let {
             sensors.registerListener(this, it, SensorManager.SENSOR_DELAY_NORMAL)
         }
@@ -68,16 +76,18 @@ class CoverService : Service(), SensorEventListener, DisplayManager.DisplayListe
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (intent?.action == STOP) {
+            getSharedPreferences("settings", MODE_PRIVATE).edit().putBoolean("enabled", false).apply()
             stopSelf()
             return START_NOT_STICKY
         }
         detach() // picks up a changed image or scale setting
         wanted = false
         update()
-        return START_NOT_STICKY
+        return START_STICKY
     }
 
     override fun onDestroy() {
+        Shizuku.removeBinderReceivedListener(shizukuReady)
         sensors.unregisterListener(this)
         displays.unregisterDisplayListener(this)
         unregisterReceiver(screenReceiver)
@@ -108,6 +118,12 @@ class CoverService : Service(), SensorEventListener, DisplayManager.DisplayListe
     }
 
     private fun update() {
+        if (!Shell.allowed()) {
+            wanted = false
+            detach()
+            status("Waiting for Shizuku")
+            return
+        }
         val show = open && screenOn
         if (show == wanted) return
         wanted = show
